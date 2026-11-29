@@ -75,6 +75,9 @@ def test_games_cheaper_than_and_sorted(tmp_path):
     c.post("/check", json={"appids": [30]})
     game = next(g for g in c.get("/games").get_json()["games"] if g["appid"] == 30)
     assert game["at_lowest"] is False and game["lowest"] == 4990
+    # 30 went back up, so only the other two are worth buying today
+    assert sorted(g["appid"] for g in c.get("/games?at_lowest=1").get_json()["games"]) == [10, 20]
+    assert c.get("/games?at_lowest=yes").status_code == 400
 
 
 def test_games_by_part_of_the_name(tmp_path):

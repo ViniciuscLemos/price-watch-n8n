@@ -119,6 +119,10 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
         on_sale = request.args.get("on_sale", "0")
         if on_sale not in ("0", "1"):
             return {"error": "on_sale must be 0 or 1"}, 400
+        # "buy now": only the ones at the lowest price this has ever seen
+        at_lowest = request.args.get("at_lowest", "0")
+        if at_lowest not in ("0", "1"):
+            return {"error": "at_lowest must be 0 or 1"}, 400
         sort = request.args.get("sort", "discount")
         if sort not in sorts:
             return {"error": f"sort must be one of: {', '.join(sorts)}"}, 400
@@ -142,8 +146,9 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
                 "SELECT appid, name, currency, final AS price, initial AS full_price, discount, lowest, last_seen, "
                 "final <= lowest AS at_lowest "
                 "FROM games WHERE (discount > 0 OR ? = '0') AND (? = '' OR final <= CAST(? AS INTEGER)) "
-                "AND discount >= ? AND lower(name) LIKE ? ESCAPE '\\' "
-                f"ORDER BY {sorts[sort]}", (on_sale, max_price, max_price or "0", int(min_discount), pattern))
+                "AND discount >= ? AND lower(name) LIKE ? ESCAPE '\\' AND (final <= lowest OR ? = '0') "
+                f"ORDER BY {sorts[sort]}",
+                (on_sale, max_price, max_price or "0", int(min_discount), pattern, at_lowest))
             return jsonify(games=[{**dict(r), "at_lowest": bool(r["at_lowest"])} for r in rows])
         finally:
             conn.close()
