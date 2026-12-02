@@ -153,6 +153,22 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
         finally:
             conn.close()
 
+    # one game, for a link in the alert that opens just it: the same fields as /games plus
+    # when it was first seen and the last prices
+    @app.get("/games/<int:appid>")
+    def game(appid):
+        conn = store.connect(db_path)
+        try:
+            row = conn.execute(
+                "SELECT appid, name, currency, final AS price, initial AS full_price, discount, lowest, "
+                "first_seen, last_seen, final <= lowest AS at_lowest FROM games WHERE appid = ?", (appid,)).fetchone()
+            if row is None:
+                return {"error": "not watching this game"}, 404
+            recent = store.history(conn, appid)[-5:]
+            return jsonify(game={**dict(row), "at_lowest": bool(row["at_lowest"])}, recent_prices=recent)
+        finally:
+            conn.close()
+
     @app.get("/history")
     def history():
         appid = request.args.get("appid", "")

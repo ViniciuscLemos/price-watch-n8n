@@ -214,3 +214,17 @@ def test_money_formats():
     assert money(7497, "BRL") == "R$ 74,97"
     assert money(123456, "BRL") == "R$ 1.234,56"
     assert money(1999, "USD") == "19.99 USD"
+
+
+def test_one_game(tmp_path):
+    c = client(tmp_path)
+    prices[40] = 29990
+    c.post("/check", json={"appids": [40]})
+    prices[40] = 9990
+    c.post("/check", json={"appids": [40]})
+    body = c.get("/games/40").get_json()
+    assert body["game"]["name"] == "Game 40"
+    assert body["game"]["price"] == 9990 and body["game"]["at_lowest"] is True
+    assert [p["price"] for p in body["recent_prices"]] == [29990, 9990]
+    assert c.get("/games/41").status_code == 404
+    assert c.get("/games/abc").status_code == 404
