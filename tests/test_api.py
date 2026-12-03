@@ -216,6 +216,21 @@ def test_money_formats():
     assert money(1999, "USD") == "19.99 USD"
 
 
+def test_summary(tmp_path):
+    c = client(tmp_path)
+    empty = c.get("/summary").get_json()
+    assert empty["watching"] == 0 and empty["best_deal"] is None and empty["saving_text"] == "R$ 0,00"
+    prices.update({50: 29990, 51: 7497, 52: 14995})
+    c.post("/check", json={"appids": [50, 51, 52]})
+    body = c.get("/summary").get_json()
+    assert (body["watching"], body["on_sale"], body["at_lowest"]) == (3, 2, 3)
+    # 299,90 - 74,97 and 299,90 - 149,95
+    assert body["saving"] == 22493 + 14995
+    assert body["saving_text"] == "R$ 374,88"
+    assert body["best_deal"] == {"appid": 51, "name": "Game 51", "discount": 75}
+    assert body["last_check"]
+
+
 def test_one_game(tmp_path):
     c = client(tmp_path)
     prices[40] = 29990

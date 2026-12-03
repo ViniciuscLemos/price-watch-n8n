@@ -169,6 +169,29 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
         finally:
             conn.close()
 
+    # the numbers for a weekly message in n8n ("12 games, 3 on sale, R$ 140 off"), without
+    # making the workflow add up the whole /games list itself
+    @app.get("/summary")
+    def summary():
+        conn = store.connect(db_path)
+        try:
+            row = conn.execute(
+                "SELECT COUNT(*) AS watching, COALESCE(SUM(discount > 0), 0) AS on_sale, "
+                "COALESCE(SUM(final <= lowest), 0) AS at_lowest, "
+                "COALESCE(SUM(CASE WHEN discount > 0 THEN initial - final ELSE 0 END), 0) AS saving, "
+                "COALESCE(MAX(discount), 0) AS best_discount, MAX(last_seen) AS last_check, "
+                "MIN(currency) AS currency FROM games").fetchone()
+            best = conn.execute(
+                "SELECT appid, name, discount FROM games WHERE discount > 0 "
+                "ORDER BY discount DESC, name LIMIT 1").fetchone()
+        finally:
+            conn.close()
+        result = dict(row)
+        currency = result.pop("currency") or "BRL"
+        result["saving_text"] = money(result["saving"], currency)
+        result["best_deal"] = dict(best) if best else None
+        return jsonify(result)
+
     @app.get("/history")
     def history():
         appid = request.args.get("appid", "")
