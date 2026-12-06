@@ -164,8 +164,9 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
                 "first_seen, last_seen, final <= lowest AS at_lowest FROM games WHERE appid = ?", (appid,)).fetchone()
             if row is None:
                 return {"error": "not watching this game"}, 404
-            recent = store.history(conn, appid)[-5:]
-            return jsonify(game={**dict(row), "at_lowest": bool(row["at_lowest"])}, recent_prices=recent)
+            prices = store.history(conn, appid)
+            return jsonify(game={**dict(row), "at_lowest": bool(row["at_lowest"])}, recent_prices=prices[-5:],
+                           moves=store.price_moves(prices))
         finally:
             conn.close()
 

@@ -241,5 +241,7 @@ def test_one_game(tmp_path):
     assert body["game"]["name"] == "Game 40"
     assert body["game"]["price"] == 9990 and body["game"]["at_lowest"] is True
     assert [p["price"] for p in body["recent_prices"]] == [29990, 9990]
+    assert body["moves"]["drops"] == 1
+    assert (body["moves"]["last_drop"]["from"], body["moves"]["last_drop"]["to"]) == (29990, 9990)
     assert c.get("/games/41").status_code == 404
     assert c.get("/games/abc").status_code == 404

@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from price_watch import store
 from price_watch.steam import Game, Price
 
@@ -48,6 +50,25 @@ def test_game_without_a_name_is_skipped_until_it_has_one():
     conn = store.connect(":memory:")
     assert store.record(conn, [price(3, 1000)], GAMES) == []
     assert not store.known(conn, 3)
+
+
+def test_price_moves():
+    now = datetime(2026, 12, 6, tzinfo=timezone.utc)
+    prices = [
+        {"price": 9990, "seen_at": "2026-09-01T00:00:00+00:00"},
+        {"price": 4995, "seen_at": "2026-11-01T00:00:00+00:00"},  # a sale for a week
+        {"price": 9990, "seen_at": "2026-11-08T00:00:00+00:00"},
+        {"price": 2997, "seen_at": "2026-12-04T00:00:00+00:00"},
+    ]
+    moves = store.price_moves(prices, now)
+    assert moves["drops"] == 2
+    assert moves["last_drop"] == {"from": 9990, "to": 2997, "seen_at": "2026-12-04T00:00:00+00:00"}
+    # 9990 held from September to November and again most of November
+    assert moves["usual_price"] == 9990
+    assert store.price_moves([], now) == {"drops": 0, "last_drop": None, "usual_price": None}
+    # seen once: that price is the usual one, with nothing to compare
+    one = store.price_moves(prices[:1], now)
+    assert (one["drops"], one["usual_price"]) == (0, 9990)
 
 
 def test_history_only_grows_when_the_price_changes():

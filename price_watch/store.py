@@ -106,6 +106,26 @@ def deal(name: str, image: str, price: Price, old_final: int, lowest: bool,
     }
 
 
+def price_moves(prices: list[dict], now: datetime | None = None) -> dict:
+    """How the price behaved, from history() (oldest first): how many times it went down,
+    the last drop, and the usual price, the one it stayed at the longest. A row is only
+    added when the price changes, so each price lasts until the next row (the last one
+    until now). The usual price is what says if a "sale" is really a sale."""
+    now = now or datetime.now(timezone.utc)
+    held: dict[int, float] = {}
+    drops, last_drop = 0, None
+    for i, row in enumerate(prices):
+        start = datetime.fromisoformat(row["seen_at"])
+        end = datetime.fromisoformat(prices[i + 1]["seen_at"]) if i + 1 < len(prices) else now
+        held[row["price"]] = held.get(row["price"], 0) + max((end - start).total_seconds(), 0)
+        if i and row["price"] < prices[i - 1]["price"]:
+            drops += 1
+            last_drop = {"from": prices[i - 1]["price"], "to": row["price"], "seen_at": row["seen_at"]}
+    # a tie goes to the higher price, so a short sale doesn't become "usual" on day one
+    usual = max(held, key=lambda p: (held[p], p)) if held else None
+    return {"drops": drops, "last_drop": last_drop, "usual_price": usual}
+
+
 def history(conn: sqlite3.Connection, appid: int, since: str = "") -> list[dict]:
     """Every price seen, oldest first; `since` (an ISO time) keeps only the recent ones."""
     rows = conn.execute(
