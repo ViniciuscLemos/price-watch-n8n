@@ -164,6 +164,21 @@ def test_target_from_the_watchlist(tmp_path):
     assert deal["below_target"] is True
 
 
+def test_games_say_how_far_the_target_is(tmp_path):
+    c = create_app(str(tmp_path / "t.db"), fetch_prices=fake_prices, fetch_games=fake_games,
+                   watchlist=lambda: {10: 10000, 20: 20000}).test_client()
+    prices[10] = 9990
+    prices[20] = 29990
+    c.post("/check", json={"appids": [10, 20, 30]})
+    games = {g["appid"]: g for g in c.get("/games?sort=name").get_json()["games"]}
+    assert (games[10]["target"], games[10]["to_target"]) == (10000, 0)
+    assert (games[20]["target"], games[20]["to_target"]) == (20000, 9990)
+    # a game without a target, like one from the wishlist
+    assert (games[30]["target"], games[30]["to_target"]) == (None, None)
+    assert [g["appid"] for g in c.get("/games?at_target=1").get_json()["games"]] == [10]
+    assert c.get("/games?at_target=yes").status_code == 400
+
+
 def test_steam_down_is_a_502(tmp_path):
     def down(appids):
         raise requests.ConnectionError("no route to store.steampowered.com")

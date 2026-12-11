@@ -116,6 +116,7 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
 
     @app.get("/games")
     def games():
+        targets = watchlist()
         on_sale = request.args.get("on_sale", "0")
         if on_sale not in ("0", "1"):
             return {"error": "on_sale must be 0 or 1"}, 400
@@ -123,6 +124,10 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
         at_lowest = request.args.get("at_lowest", "0")
         if at_lowest not in ("0", "1"):
             return {"error": "at_lowest must be 0 or 1"}, 400
+        # "my price": only the games that reached the target set in the watchlist
+        at_target = request.args.get("at_target", "0")
+        if at_target not in ("0", "1"):
+            return {"error": "at_target must be 0 or 1"}, 400
         sort = request.args.get("sort", "discount")
         if sort not in sorts:
             return {"error": f"sort must be one of: {', '.join(sorts)}"}, 400
@@ -149,9 +154,12 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
                 "AND discount >= ? AND lower(name) LIKE ? ESCAPE '\\' AND (final <= lowest OR ? = '0') "
                 f"ORDER BY {sorts[sort]}",
                 (on_sale, max_price, max_price or "0", int(min_discount), pattern, at_lowest))
-            return jsonify(games=[{**dict(r), "at_lowest": bool(r["at_lowest"])} for r in rows])
+            found = [with_target({**dict(r), "at_lowest": bool(r["at_lowest"])}, targets) for r in rows]
         finally:
             conn.close()
+        if at_target == "1":
+            found = [g for g in found if g["to_target"] == 0]
+        return jsonify(games=found)
 
     # one game, for a link in the alert that opens just it: the same fields as /games plus
     # when it was first seen and the last prices
@@ -213,6 +221,15 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
             conn.close()
 
     return app
+
+
+def with_target(game: dict, targets: dict[int, int | None]) -> dict:
+    """Adds the watchlist target and how much the price still has to drop to reach it
+    (0 once it's there). Both None for a game without a target, like the wishlist ones."""
+    target = targets.get(game["appid"])
+    game["target"] = target
+    game["to_target"] = max(0, game["price"] - target) if target else None
+    return game
 
 
 def money(cents: int, currency: str) -> str:
