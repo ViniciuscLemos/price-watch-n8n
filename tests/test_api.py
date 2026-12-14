@@ -30,7 +30,7 @@ def test_check_returns_deals_between_runs(tmp_path):
     c = client(tmp_path)
     prices[1174180] = 29990
     calls["game"] = 0
-    assert c.post("/check", json={}).get_json() == {"checked": 1, "deals": [], "warnings": []}
+    assert c.post("/check", json={}).get_json() == {"checked": 1, "deals": [], "sales_ended": [], "warnings": []}
 
     prices[1174180] = 7497
     (deal,) = c.post("/check").get_json()["deals"]
@@ -41,6 +41,15 @@ def test_check_returns_deals_between_runs(tmp_path):
     hist = c.get("/history", query_string={"appid": 1174180}).get_json()
     assert [p["price"] for p in hist["prices"]] == [29990, 7497]
     assert c.get("/games").get_json()["games"][0]["lowest"] == 7497
+
+    # back to full price: no deal, but the sale is gone
+    prices[1174180] = 29990
+    body = c.post("/check").get_json()
+    assert body["deals"] == []
+    (ended,) = body["sales_ended"]
+    assert (ended["name"], ended["price"], ended["sale_price"], ended["discount_was"]) == \
+        ("Game 1174180", 29990, 7497, 75)
+    assert c.post("/check").get_json()["sales_ended"] == []
 
 
 def test_games_on_sale_only(tmp_path):

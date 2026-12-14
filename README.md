@@ -32,7 +32,7 @@ flowchart LR
 ```
 
 - The games are your Steam wishlist (set `STEAM_PROFILE` to your profile url, id or custom name; the wishlist has to be public) plus the ones in [`watchlist.json`](watchlist.json) (Elden Ring, Hollow Knight: Silksong, Baldur's Gate 3, RDR2...). Any Steam game works in the file, the id is the number in the store url. n8n can also send its own list: `{"appids": [1245620, 1030300]}`.
-- `POST /check` gets the prices from the store's public `appdetails` endpoint, 100 games per call, and the names and banners of new games from `IStoreBrowseService` (also no key needed). It returns the deals, biggest discount first. A private wishlist doesn't stop the check: the file is still checked and the answer says why the wishlist was skipped.
+- `POST /check` gets the prices from the store's public `appdetails` endpoint, 100 games per call, and the names and banners of new games from `IStoreBrowseService` (also no key needed). It returns the deals, biggest discount first, and in `sales_ended` the games that were on sale at the last check and cost more now, for a "last chance is gone" line when you were still deciding. A private wishlist doesn't stop the check: the file is still checked and the answer says why the wishlist was skipped.
 - A game can have a target price in the list (`"target": 40.00`, in the store's currency). Under it, it's worth a message even without a sale, and the message says so.
 - A game already on sale (or already under its target) the first time it's seen is a deal. A sale that just goes on is not news again the next day, otherwise the same Terraria message would show up for two weeks.
 - "Lowest" means the lowest since the API started watching that game, not the lowest ever on Steam.

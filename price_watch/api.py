@@ -73,13 +73,14 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
             prices = fetch_prices(appids)
             # name and banner only for games it hasn't seen yet
             unknown = [p.appid for p in prices if not store.known(conn, p.appid)]
+            ended = store.sales_ended(conn, prices)
             deals = store.record(conn, prices, fetch_games(unknown) if unknown else {}, targets)
         except requests.RequestException as error:
             # n8n shows this on the failed node, which says more than a bare 500
             return {"error": f"the Steam store didn't answer: {error}"}, 502
         finally:
             conn.close()
-        return jsonify(checked=len(prices), deals=deals, warnings=warnings)
+        return jsonify(checked=len(prices), deals=deals, sales_ended=ended, warnings=warnings)
 
     @app.get("/")
     def page():

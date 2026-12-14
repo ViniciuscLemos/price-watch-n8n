@@ -120,3 +120,23 @@ def test_a_database_from_the_book_version_gets_the_new_tables(tmp_path):
     conn = store.connect(path)
     store.record(conn, [price(2, 8899)], GAMES)
     assert [h["price"] for h in store.history(conn, 2)] == [8899]
+
+
+def test_sale_ended_when_the_price_goes_back_up():
+    conn = store.connect(":memory:")
+    store.record(conn, [price(1, 1649, 3299, 50), price(2, 8899)], GAMES)
+    # Terraria back to full price, Hades II up without ever being on sale (not a sale ending)
+    later = [price(1, 3299), price(2, 9499)]
+    (ended,) = store.sales_ended(conn, later)
+    assert (ended["name"], ended["sale_price"], ended["price"], ended["discount_was"], ended["discount"]) == \
+        ("Terraria", 1649, 3299, 50, 0)
+
+
+def test_a_smaller_sale_also_counts_and_a_bigger_one_does_not():
+    conn = store.connect(":memory:")
+    store.record(conn, [price(1, 1649, 3299, 50)], GAMES)
+    assert store.sales_ended(conn, [price(1, 989, 3299, 70)]) == []
+    (ended,) = store.sales_ended(conn, [price(1, 2474, 3299, 25)])
+    assert ended["discount"] == 25
+    # a game never seen before has nothing to end
+    assert store.sales_ended(conn, [price(9, 100)]) == []

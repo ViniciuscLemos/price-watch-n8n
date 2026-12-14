@@ -88,6 +88,28 @@ def record(conn: sqlite3.Connection, prices: list[Price], games: dict[int, Game]
     return sorted(deals, key=lambda d: (-d["discount"], d["name"]))
 
 
+def sales_ended(conn: sqlite3.Connection, prices: list[Price]) -> list[dict]:
+    """Games that were on sale at the last check and cost more now: the sale is over (or
+    got smaller). Called before record(), which overwrites the old price. Worth a line in
+    the message when you were still thinking about buying it."""
+    ended = []
+    for price in prices:
+        old = conn.execute("SELECT name, final, discount FROM games WHERE appid = ?", (price.appid,)).fetchone()
+        if old is None or old["discount"] == 0 or price.final <= old["final"]:
+            continue
+        ended.append({
+            "appid": price.appid,
+            "name": old["name"],
+            "url": store_page(price.appid),
+            "currency": price.currency,
+            "price": price.final,
+            "sale_price": old["final"],
+            "discount_was": old["discount"],
+            "discount": price.discount,
+        })
+    return sorted(ended, key=lambda e: e["name"])
+
+
 def deal(name: str, image: str, price: Price, old_final: int, lowest: bool,
          target: int | None = None) -> dict:
     return {
