@@ -202,6 +202,28 @@ def create_app(db_path: str | None = None, fetch_prices=steam.fetch_prices,
         result["best_deal"] = dict(best) if best else None
         return jsonify(result)
 
+    # "I have R$ 100 for this sale": the games on sale that fit, biggest discount first
+    @app.get("/budget")
+    def budget():
+        amount = request.args.get("amount", "")
+        if not amount.isdigit() or int(amount) == 0:
+            return {"error": "amount is required, a whole number of cents (10000 is R$ 100,00)"}, 400
+        conn = store.connect(db_path)
+        try:
+            rows = conn.execute(
+                "SELECT appid, name, currency, final AS price, initial AS full_price, discount, "
+                "final <= lowest AS at_lowest FROM games WHERE discount > 0").fetchall()
+        finally:
+            conn.close()
+        found = [{**dict(r), "at_lowest": bool(r["at_lowest"])} for r in rows]
+        result = store.fit_budget(found, int(amount))
+        currency = found[0]["currency"] if found else "BRL"
+        result["total_text"] = money(result["total"], currency)
+        result["left_text"] = money(result["left"], currency)
+        if result["next"]:
+            result["next"]["missing"] = result["next"]["price"] - result["left"]
+        return jsonify(result)
+
     @app.get("/history")
     def history():
         appid = request.args.get("appid", "")

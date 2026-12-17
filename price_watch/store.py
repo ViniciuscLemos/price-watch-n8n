@@ -148,6 +148,27 @@ def price_moves(prices: list[dict], now: datetime | None = None) -> dict:
     return {"drops": drops, "last_drop": last_drop, "usual_price": usual}
 
 
+def fit_budget(games: list[dict], amount: int) -> dict:
+    """What to buy in a sale with a set amount (in cents): the games on sale, biggest
+    discount first (the cheaper one when two tie), each one taken if it still fits.
+    Not the most games possible, on purpose: a -75% that fits is worth more than two -10%."""
+    picked, total, skipped = [], 0, []
+    for game in sorted((g for g in games if g["discount"] > 0), key=lambda g: (-g["discount"], g["price"], g["name"])):
+        if total + game["price"] <= amount:
+            picked.append(game)
+            total += game["price"]
+        else:
+            skipped.append(game)
+    return {
+        "games": picked,
+        "total": total,
+        "left": amount - total,
+        "saving": sum(g["full_price"] - g["price"] for g in picked),
+        # the cheapest one that didn't fit, to say "R$ 12 more and X fits too"
+        "next": min(skipped, key=lambda g: (g["price"], g["name"])) if skipped else None,
+    }
+
+
 def history(conn: sqlite3.Connection, appid: int, since: str = "") -> list[dict]:
     """Every price seen, oldest first; `since` (an ISO time) keeps only the recent ones."""
     rows = conn.execute(

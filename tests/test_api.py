@@ -269,3 +269,21 @@ def test_one_game(tmp_path):
     assert (body["moves"]["last_drop"]["from"], body["moves"]["last_drop"]["to"]) == (29990, 9990)
     assert c.get("/games/41").status_code == 404
     assert c.get("/games/abc").status_code == 404
+
+
+def test_budget(tmp_path):
+    c = client(tmp_path)
+    prices.update({60: 7497, 61: 4990, 62: 29990})
+    c.post("/check", json={"appids": [60, 61, 62]})
+    body = c.get("/budget?amount=10000").get_json()
+    # both on sale at -75% here, cheaper first: 49,90 then 74,97 doesn't fit in what's left
+    assert [g["appid"] for g in body["games"]] == [61]
+    assert (body["total"], body["left"]) == (4990, 5010)
+    assert body["total_text"] == "R$ 49,90" and body["left_text"] == "R$ 50,10"
+    assert body["saving"] == 29990 - 4990
+    assert body["next"]["appid"] == 60 and body["next"]["missing"] == 7497 - 5010
+    # 62 isn't on sale, so it's never picked
+    body = c.get("/budget?amount=100000").get_json()
+    assert [g["appid"] for g in body["games"]] == [61, 60] and body["next"] is None
+    for bad in ("", "?amount=0", "?amount=abc", "?amount=-5", "?amount=10.5"):
+        assert c.get("/budget" + bad).status_code == 400

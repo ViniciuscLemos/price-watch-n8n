@@ -140,3 +140,17 @@ def test_a_smaller_sale_also_counts_and_a_bigger_one_does_not():
     assert ended["discount"] == 25
     # a game never seen before has nothing to end
     assert store.sales_ended(conn, [price(9, 100)]) == []
+
+
+def test_fit_budget_takes_the_biggest_discounts_that_fit():
+    def g(appid, price, discount):
+        return {"appid": appid, "name": f"G{appid}", "price": price, "full_price": price * 2, "discount": discount}
+    games = [g(1, 3000, 10), g(2, 6000, 80), g(3, 5000, 50), g(4, 2000, 50), g(5, 1000, 0)]
+    result = store.fit_budget(games, 9000)
+    # 80% first, then the cheaper of the two 50%; the 50% for 50 no longer fits, the 10% does not either
+    assert [x["appid"] for x in result["games"]] == [2, 4]
+    assert (result["total"], result["left"], result["saving"]) == (8000, 1000, 8000)
+    assert result["next"]["appid"] == 1
+    # a game not on sale is never a pick, even when the money is there
+    assert 5 not in [x["appid"] for x in store.fit_budget(games, 100000)["games"]]
+    assert store.fit_budget([], 5000) == {"games": [], "total": 0, "left": 5000, "saving": 0, "next": None}
